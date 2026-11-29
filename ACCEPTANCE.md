@@ -55,6 +55,22 @@ E2 原文（质量要求：规则被改坏时测试必须变红，且不许把�
 [PASS] AC10 打包幂等（同平台连打两次同 sha256）  两次一致
 SUMMARY 11/11 PASS | SKIP 0（未真跑，不计入通过）
 
+实际输出原文（Ubuntu 22.04 / Python 3.12.3，git clone 后运行，同 docs/verify_ubuntu.log；767 字节，sha256 7817efd2…，与验证机上 sha256sum 的结果逐位相同）：
+[PASS] AC1 无权限调只读工具：报错且下游 0 次  7 passed
+[PASS] AC2 internal_write 确认前后行为与复核入队  8 passed
+[PASS] AC3 第 6 次工具调用被拒 + 参数纠正/超时  8 passed
+[PASS] AC4 回传模型的内容只有占位符  9 passed
+[PASS] AC5 契约/边界/错误码  8 passed
+[PASS] AC6 全量测试  40 passed
+[PASS] AC6.1 分项之和 == 全量  7 + 8 + 8 + 9 + 8 = 40 / 全量 40
+[PASS] AC7 变异自测  CAUGHT 20 / MISSED 0 / INVALID 0
+[PASS] AC8 包内无真实个人信息/客户名称  scanned=21 hits=0
+[PASS] AC9 打包闸门与扫描器自测  GATE SELFTEST PASS（0 项失败）
+[PASS] AC10 打包幂等（同平台连打两次同 sha256）  两次一致
+SUMMARY 11/11 PASS | SKIP 0（未真跑，不计入通过）
+
+跨平台一致性说明：两侧 11 项结论、40 条测试、20 处变异完全一致；SHA256SUMS 内 24 个文件在两侧 sha256sum -c 均 0 条 FAILED。AC8 的 scanned= 在 Windows 是 20、Ubuntu 是 21，这个数随运行产物数量变化、不是契约（契约只有 hits=0）。zip 自身字节不跨平台可比——同一份源码在不同 zlib 实现下 deflate 输出不同，故幂等性只声明同平台连打两次一致（AC10）。
+
 【实现过程中修掉的三个真实缺陷（都是测试自己抓出来的）】
 
 1. **服务账号守卫一度是死代码**：IAM 桩原本只给服务账号 kb:read，于是「不得用服务账号越权读取」那段判断永远走不到——真正拦住它的是「没有 member:read」。变异 M20（删掉守卫）实测 MISSED。修法：给服务账号真实授予 member:read@own（批处理里它确实有读权限），守卫才成为唯一拦截点；改完 M20 CAUGHT，并用「守卫关掉后下游真的被打到 1 次」做了直证。

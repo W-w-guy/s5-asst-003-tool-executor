@@ -1,0 +1,13 @@
+[PASS] AC1 无权限调只读工具：报错且下游 0 次  7 passed
+[PASS] AC2 internal_write 确认前后行为与复核入队  8 passed
+[PASS] AC3 第 6 次工具调用被拒 + 参数纠正/超时  8 passed
+[PASS] AC4 回传模型的内容只有占位符  9 passed
+[PASS] AC5 契约/边界/错误码  8 passed
+[PASS] AC6 全量测试  40 passed
+[PASS] AC6.1 分项之和 == 全量  7 + 8 + 8 + 9 + 8 = 40 / 全量 40
+[PASS] AC7 变异自测  CAUGHT 20 / MISSED 0 / INVALID 0
+[PASS] AC8 包内无真实个人信息/客户名称  scanned=20 hits=0
+[PASS] AC9 打包闸门与扫描器自测  GATE SELFTEST PASS（0 项失败）
+[PASS] AC10 打包幂等（同平台连打两次同 sha256）  两次一致
+
+SUMMARY 11/11 PASS | SKIP 0（未真跑，不计入通过）
