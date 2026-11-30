@@ -70,3 +70,23 @@ def test_iam_is_actually_consulted(sales, conv):
     assert len(IAM.CALLS) == 1
     assert IAM.CALLS[0]["role"] == "sales"
     assert IAM.CALLS[0]["perms"] == ("member:read",)
+
+def test_admin_can_use_active_tools_so_unavailability_is_not_role_blind(conv):
+    """admin 对「活跃工具」必须能正常调用。
+
+    AC1 用 admin 去调被关停/未启用的工具，是为了让「关停」与「未启用」这两条
+    规则真的被走到（用 sales 会先被角色不可见短路）。这条正向对照证明 admin
+    并不是对所有工具都不可用——即不可用的原因是状态而不是角色，两条规则没有混淆。
+    """
+    admin = EX.User("U-0001", "admin", "S-ADMIN")
+    # 用 knowledge_search（data_scope=org，admin 有 kb:read@org）做正向对照：
+    # 会员档案是 own 级，admin 只被授予 org 级，拿它测会把「范围不匹配」
+    # 混进「角色是否被整体挡住」这件事里，测不清。
+    r = EX.execute("knowledge_search", {"q": "会员"}, admin, conv)
+    assert r["ok"] is True, r
+    assert r["error"] is None
+    assert DS.call_count() == 1
+    # 同一角色调被关停的旧工具，仍然不可用（证明上一条不是因为 admin 被整体挡住）
+    k = EX.execute("legacy_export", {}, admin, conv)
+    assert k["error"] == E.E_TOOL_UNAVAILABLE
+    assert DS.call_count() == 1

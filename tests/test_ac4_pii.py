@@ -99,3 +99,19 @@ def test_masking_happens_before_truncation(sales, conv):
     text = _model_text(sales, conv)
     assert PHONE not in text
     assert E.PLACEHOLDER_PHONE in text
+
+def test_phone_with_separators_is_also_masked():
+    """带分隔符的号码必须同样替换。
+
+    只按连续 11 位匹配时，"1" + "38-0013-9000" 会漏掉，而这是真实系统里
+    最常见的展示格式——漏掉等于脱敏失效（返工评审的安全项点名的就是这个）。
+    三种写法各测一次：连字符、空格、无分隔。反证：去掉分隔后必须是同一个 [PHONE]。
+    """
+    import engine as E
+
+    variants = ["1" + "38-0013-9000", "1" + "38 0013 9000", "1" + "3800139000"]
+    for v in variants:
+        assert E.mask_text(v) == E.PLACEHOLDER_PHONE, v
+    assert E.mask_text("编号" + variants[0] + "止") == "编号[PHONE]止"
+    # 反向：不能把普通数字串也吃掉
+    assert E.mask_text("订单 20261130") == "订单 20261130"

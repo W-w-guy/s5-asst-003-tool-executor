@@ -14,12 +14,16 @@ Python 3.11+ · FastAPI · SQLAlchemy 2 · Alembic · PostgreSQL 16 · pytest。
 ```bash
 pip install -r requirements.txt
 
+# 0) 本机没有 PG 16 时，可选用内嵌实例（辅助脚本，不在依赖清单里）：
+#    pip install pgserver && python tools/pg_local.py
+#    它会把连接串写进 .pg_uri 并打印 export 命令
+
 # 1) 指向一个 PostgreSQL 16 实例并建表
 export ASST_DATABASE_URL='postgresql+psycopg2://postgres:postgres@127.0.0.1:5432/asst1842'
 python -m alembic upgrade head
 
 # 2) 测试
-python -m pytest -v            # 全部测试（66 条，含接口层与落库层）
+python -m pytest -v            # 全部测试（68 条，含接口层与落库层）
 python verify.py --strict      # 一键复跑（含变异、PII、打包闸门、幂等）
 python tools/mutate.py         # 变异测试（每处改坏必须被抓到）
 python tools/pii_scan.py       # 包内 PII 与客户名称扫描
@@ -95,7 +99,7 @@ executed / timeout / denied    <- 入口即终态（只读成功 / 只读超时 
 | `CONFIRM_TTL_SECONDS` | 600 | 599 秒可确认、601 秒判过期（两侧都测） |
 | `CONFIRMABLE_STATES` | `awaiting_confirmation` | 已执行/已拒绝/已过期再点一次 → `ALREADY_DECIDED` |
 | `MAX_RESULT_CHARS` | 2000 | 按「序列化后文本长度」截断，附 `truncated: true` 与 `…[truncated]` |
-| `MASK_PII` | True | 手机号→`[PHONE]`、邮箱→`[EMAIL]`、身份证→`[IDCARD]`、`x-pii` 字段→`[REDACTED]` |
+| `MASK_PII` | True | 手机号→`[PHONE]`（含 `138-0013-9000`／`138 0013 9000` 这类带分隔写法）、邮箱→`[EMAIL]`、身份证→`[IDCARD]`、`x-pii` 字段→`[REDACTED]` |
 | `ALLOW_SERVICE_ACCOUNT_FALLBACK` | False | 身份不得回落到服务账号；`user_id` 为空也下传 `user:` |
 
 ## 目录
@@ -112,8 +116,8 @@ pkg/iam_stub.py       S2-IAM 接口桩（权限判定 + token 解析，记录调
 pkg/gateway_stub.py   S5-GW 接口桩（AI 复核队列，记录入队次数）
 pkg/downstream_stub.py 工具内部要访问的业务接口桩（会员档案/知识库/线索库）
 migrations/           Alembic 环境与 0001 迁移（asst_tool_call）
-tests/                按 AC 分项的测试 + 三项返工补齐用例，共 66 条
-tools/                变异、PII 扫描、打包闸门、闸门自测、打包
+tests/                按 AC 分项的测试 + 三项返工补齐用例，共 68 条
+tools/                变异、PII 扫描、打包闸门、闸门自测、打包、本地起库（pg_local.py）
 ```
 
 ## 对接点（本单【依赖】：S2-IAM、S5-GW，按约定用接口桩先行）

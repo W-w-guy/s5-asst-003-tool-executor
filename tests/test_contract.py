@@ -32,8 +32,13 @@ def test_error_codes_are_stable():
 
 
 def test_pii_patterns_have_placeholders():
+    """四条规则：手机号（含分隔符写法）、手机号（连续 11 位）、邮箱、身份证。
+
+    条数写死是有意的：新增或删掉一条规则都必须同时改这里，否则脱敏能力
+    悄悄变化而没人发现。
+    """
     pats = E.pii_patterns()
-    assert len(pats) == 3
+    assert [p[0] for p in pats] == ["phone_sep", "phone", "email", "idcard"]
     for name, rx, ph in pats:
         assert ph.startswith("[") and ph.endswith("]"), name
         assert rx.pattern, name

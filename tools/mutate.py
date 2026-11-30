@@ -160,6 +160,9 @@ MUTATIONS = [
      "        except FutureTimeout:\n"
      "            fut.cancel()\n"
      "            rec[\"state\"] = E.STATE_TIMEOUT"),
+    ("M37 带分隔符号码不脱敏", ENGINE,
+     "_PHONE_SEP = re.compile(r\"(?<!\\d)1[3-9]\\d(?:[-\\s]?\\d{4}){2}(?!\\d)\")",
+     "_PHONE_SEP = re.compile(r\"(?<!\\d)1[3-9]\\d{9}(?!\\d)\")"),
 ]
 
 

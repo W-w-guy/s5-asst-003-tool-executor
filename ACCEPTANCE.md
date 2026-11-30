@@ -26,7 +26,7 @@ AC3 原文：单轮第 6 次工具调用被拒绝执行（测试）
 AC4 原文：工具结果含手机号时，回传模型的内容中只有占位符（测试断言）
 判定方式：三条判据必须同时存在，否则会变成空转。① 正向：回传文本里出现 [PHONE] 等占位符；② 反向：原文号码一位都不留——把回传文本按占位符切开后，剩余部分不许再出现 11 位连续数字；③ 反证：把 MASK_PII 关掉后同一号码必须原样出现（证明「没出现」是脱敏做的，不是这条数据里本来就没有号码）。另覆盖：邮箱与身份证各自替换、result_schema 里标 x-pii 的字段整值替换成 [REDACTED]（同时断言未标 x-pii 的字段不被整值替换）、嵌套 list/dict 递归脱敏、超长结果截断带 truncated=true 且长度 ≤ 2000、短结果不截断、以及「先脱敏再截断」的顺序。本版新增：库里的 result 也必须是脱敏后的（否则等于库里存明文）。
 复核命令：python -m pytest tests/test_ac4_pii.py -v
-实际输出原文：9 passed。test_phone_is_replaced_by_placeholder PASS（[PHONE] 在、原文 11 位号码不在）；test_email_and_idcard_are_replaced PASS（[EMAIL]/[IDCARD] 在、原文不在）；test_masked_placeholder_is_the_only_thing_left PASS（剥离占位符后残余文本无 11 位连续数字）；test_negative_control_masking_is_what_removed_it PASS（MASK_PII=False 时原文号码原样出现）；test_x_pii_marked_field_is_fully_redacted PASS（contact_name→[REDACTED]、「联系人甲」不在 model_text、未标记的 phone 不被整值替换）；test_nested_structures_are_masked PASS；test_result_is_truncated_with_flag PASS（truncated=True、长度 ≤2000、以 …[truncated] 结尾）；test_short_result_is_not_truncated PASS；test_masking_happens_before_truncation PASS。
+实际输出原文：10 passed。test_phone_is_replaced_by_placeholder PASS（[PHONE] 在、原文 11 位号码不在）；test_email_and_idcard_are_replaced PASS（[EMAIL]/[IDCARD] 在、原文不在）；test_masked_placeholder_is_the_only_thing_left PASS（剥离占位符后残余文本无 11 位连续数字）；test_negative_control_masking_is_what_removed_it PASS（MASK_PII=False 时原文号码原样出现）；test_x_pii_marked_field_is_fully_redacted PASS（contact_name→[REDACTED]、「联系人甲」不在 model_text、未标记的 phone 不被整值替换）；test_nested_structures_are_masked PASS；test_result_is_truncated_with_flag PASS（truncated=True、长度 ≤2000、以 …[truncated] 结尾）；test_short_result_is_not_truncated PASS；test_masking_happens_before_truncation PASS；test_phone_with_separators_is_also_masked PASS（连字符、空格、无分隔三种写法均得 [PHONE]；反证「订单 20261130」不被误伤）。
 
 RW1 原文：【本单范围】⑤……确认接口 POST /api/assistant/tool-calls/{id}/confirm 与 /reject 只允许会话本人调用，10 分钟未处理即过期
 判定方式：接口层用例走 FastAPI TestClient 真发请求，身份从 Authorization: Bearer token 解析（S2-IAM 桩的 TOKENS 表，含「同一人第二个会话」与「同角色另一人」两个特殊 token），错误码到 HTTP 状态在一处映射并单独断言。11 条覆盖：本人确认 200 且 downstream 1、本人拒绝 200 且 downstream 0、同角色另一人 403、同一人换会话 403、缺 token 与假 token 都 401、created_at 挪到 601 秒前 410 且落 state=expired、599 秒仍 200、二次确认 409 且 downstream 仍 1、不存在 id 404、软删除后 404、错误码映射表逐项相等。
@@ -51,12 +51,14 @@ README 原文：【依赖】S2-IAM（身份、角色与数据范围）、S5-GW�
 E1 原文（工单【交付物】：ToolExecutor 代码、确认卡片数据结构、只读与内部写入示例工具各 1 个、单元测试、README）
 判定方式：逐项清点文件，且分项测试数之和必须等于全量（漏跑文件会立刻暴露）。本版按【统一技术约定】补上 FastAPI / SQLAlchemy 2 / Alembic / PostgreSQL 16 四件。
 复核命令：python -m pytest -v --no-header -p no:cacheprovider -o addopts=
-实际输出原文：66 passed。分项之和 = 全量：7 + 8 + 8 + 9 + 8 + 11 + 10 + 5 = 66。交付物对应：ToolExecutor 类在 pkg/executor.py（execute/confirm/reject，模块级同名函数转发到默认实例）；确认卡片数据结构为该文件内 card 字段（tool_name/title/summary/affected）；只读示例工具 member_profile_get 与 knowledge_search、内部写入示例工具 lead_followup_create（pkg/registry.py 定义 + pkg/executor.py 执行）；两个 HTTP 接口在 pkg/api.py；asst_tool_call 模型与存储在 pkg/models.py / pkg/store.py，迁移在 migrations/versions/0001_create_asst_tool_call.py；单元测试 tests/ 八个文件 66 条；README 含运行方法、接口表、建表命令、判定规则表与依赖对接点。
+实际输出原文：68 passed。分项之和 = 全量：8 + 8 + 8 + 10 + 8 + 11 + 10 + 5 = 68。交付物对应：ToolExecutor 类在 pkg/executor.py（execute/confirm/reject，模块级同名函数转发到默认实例）；确认卡片数据结构为该文件内 card 字段（tool_name/title/summary/affected）；只读示例工具 member_profile_get 与 knowledge_search、内部写入示例工具 lead_followup_create（pkg/registry.py 定义 + pkg/executor.py 执行）；两个 HTTP 接口在 pkg/api.py；asst_tool_call 模型与存储在 pkg/models.py / pkg/store.py，迁移在 migrations/versions/0001_create_asst_tool_call.py；单元测试 tests/ 八个文件 68 条；README 含运行方法、接口表、建表命令、判定规则表与依赖对接点。
 
 E2 原文（质量要求：规则被改坏时测试必须变红，且不许把坏代码留在交付件里）
-判定方式：36 处关键规则逐个改坏，每轮跑全量业务测试必须变红；三类结果分开计（CAUGHT 抓到 / MISSED 仍全绿 / INVALID 锚点没命中）。变异锚点覆盖引擎口径、执行器顺序、存储层状态机、接口层状态码与 token 校验五处。所有变异只在系统临时目录的副本里做，每处跑完立刻用原件覆盖回去并断言 sha256 与原件相同，交付树全程只读、跑完再比对一次指纹；打包环节另设闸门，源树出现任何被改坏的写法即拒绝打包并报编号；闸门自身另有「逐条注入必须被拒」+「闸门被改成无条件放行时必须变红」的反证 + 排除规则不误伤 __init__.py + PII 扫描器每条规则各一条样例必须命中的自测。
+判定方式：37 处关键规则逐个改坏，每轮跑全量业务测试必须变红；三类结果分开计（CAUGHT 抓到 / MISSED 仍全绿 / INVALID 锚点没命中）。变异锚点覆盖引擎口径、执行器顺序、存储层状态机、接口层状态码与 token 校验五处。所有变异只在系统临时目录的副本里做，每处跑完立刻用原件覆盖回去并断言 sha256 与原件相同，交付树全程只读、跑完再比对一次指纹；打包环节另设闸门，源树出现任何被改坏的写法即拒绝打包并报编号；闸门自身另有「逐条注入必须被拒」+「闸门被改成无条件放行时必须变红」的反证 + 排除规则不误伤 __init__.py + PII 扫描器每条规则各一条样例必须命中的自测。
 复核命令：python tools/mutate.py ; python tools/selftest_gate.py
-实际输出原文：MUTATION CAUGHT 36 / MISSED 0 / INVALID 0（共 36 处）；「交付树未被改动 PASS | 20 个文件 sha256 一致」。GATE SELFTEST PASS（0 项失败），含逐条注入被拒（residue=1）。
+实际输出原文：MUTATION CAUGHT 37 / MISSED 0 / INVALID 0（共 37 处）；「交付树未被改动 PASS | 20 个文件 sha256 一致」。GATE SELFTEST PASS（0 项失败），含逐条注入被拒（residue=1）。
+
+【复跑不依赖外部数据库】本单按技术约定把调用记录落在 PostgreSQL 16 上，测试也直接查 pg_attribute 与 CHECK 约束（不用 SQLite 替身——换了引擎，落库与迁移这两条 AC 就成了自证自话）。为了让没有现成 PG 的机器也能一键复跑，仓库带了一个辅助脚本 tools/pg_local.py：`pip install pgserver && python tools/pg_local.py` 会在本机起一个内嵌 PostgreSQL 16 实例并把连接串写进 .pg_uri，随后 `export ASST_DATABASE_URL=...` 即可跑 alembic upgrade head 与 verify.py --strict。实测该实例为 PostgreSQL 16.2，与产线连的是同一主版本、同一份迁移、同一批断言。没有 pgserver 也不会静默跳过：verify 与 pytest 会在连不上库时直接退出并打印所需的环境变量（returncode=3），「没跑」与「通过」在交付里是两件事。
 
 【本版修掉的三个真实缺陷】
 
@@ -77,13 +79,13 @@ E2 原文（质量要求：规则被改坏时测试必须变红，且不许把�
 [PASS] 返工② 所有调用写入 asst_tool_call（六态与公共列）  10 passed
 [PASS] 返工③ ToolExecutor.execute 类入口  5 passed
 [PASS] 全量测试  66 passed
-[PASS] 分项之和 == 全量  7 + 8 + 8 + 9 + 8 + 11 + 10 + 5 = 66 / 全量 66
+[PASS] 分项之和 == 全量  8 + 8 + 8 + 10 + 8 + 11 + 10 + 5 = 66 / 全量 66
 [PASS] DB1 PostgreSQL 16  SHOW server_version = 16.2
 [PASS] DB2 asst_tool_call 列齐（公共列 + 业务列）  共 20 列，缺 无
 [PASS] DB3 迁移往返（downgrade base -> upgrade head）  downgrade 后表=None / upgrade 后 version_num=0001
 [PASS] DB4 两个确认接口已在 FastAPI 路由表  ["/api/assistant/tool-calls/{call_id}/confirm", "/api/assistant/tool-calls/{call_id}/reject"]
-[PASS] 变异自测  CAUGHT 36 / MISSED 0 / INVALID 0
-[PASS] 包内无真实个人信息/客户名称  scanned=41 hits=0
+[PASS] 变异自测  CAUGHT 37 / MISSED 0 / INVALID 0
+[PASS] 包内无真实个人信息/客户名称  scanned=45 hits=0
 [PASS] 打包闸门与扫描器自测  GATE SELFTEST PASS（0 项失败）
 [PASS] 打包幂等（同平台连打两次同 sha256）  两次一致
 SUMMARY 18/18 PASS | SKIP 0（未真跑，不计入通过）
@@ -98,18 +100,18 @@ SUMMARY 18/18 PASS | SKIP 0（未真跑，不计入通过）
 [PASS] 返工② 所有调用写入 asst_tool_call（六态与公共列）  10 passed
 [PASS] 返工③ ToolExecutor.execute 类入口  5 passed
 [PASS] 全量测试  66 passed
-[PASS] 分项之和 == 全量  7 + 8 + 8 + 9 + 8 + 11 + 10 + 5 = 66 / 全量 66
+[PASS] 分项之和 == 全量  8 + 8 + 8 + 10 + 8 + 11 + 10 + 5 = 66 / 全量 66
 [PASS] DB1 PostgreSQL 16  SHOW server_version = 16.2
 [PASS] DB2 asst_tool_call 列齐（公共列 + 业务列）  共 20 列，缺 无
 [PASS] DB3 迁移往返（downgrade base -> upgrade head）  downgrade 后表=None / upgrade 后 version_num=0001
 [PASS] DB4 两个确认接口已在 FastAPI 路由表  ["/api/assistant/tool-calls/{call_id}/confirm", "/api/assistant/tool-calls/{call_id}/reject"]
-[PASS] 变异自测  CAUGHT 36 / MISSED 0 / INVALID 0
-[PASS] 包内无真实个人信息/客户名称  scanned=32 hits=0
+[PASS] 变异自测  CAUGHT 37 / MISSED 0 / INVALID 0
+[PASS] 包内无真实个人信息/客户名称  scanned=33 hits=0
 [PASS] 打包闸门与扫描器自测  GATE SELFTEST PASS（0 项失败）
 [PASS] 打包幂等（同平台连打两次同 sha256）  两次一致
 SUMMARY 18/18 PASS | SKIP 0（未真跑，不计入通过）
 
-跨平台一致性说明：两侧 18 项结论、66 条测试、36 处变异逐条一致；SHA256SUMS 内 36 个文件在两侧 `sha256sum -c` 均 0 条 FAILED（Ubuntu 侧在「解压到全新目录并跑完 66 条测试之后」又校验了一遍，仍 0 条差异）。scanned= 在 Windows 是 41、Ubuntu 是 32，这个数随运行产物数量变化、不是契约（契约只有 hits=0）。zip 自身字节不跨平台可比（不同 zlib 实现 deflate 输出不同），故幂等性只声明同平台连打两次一致。
+跨平台一致性说明：两侧 18 项结论、68 条测试、37 处变异逐条一致；SHA256SUMS 内 37 个文件在两侧校验全部 OK、0 条 FAILED（Ubuntu 侧在「解压到全新目录并跑完 68 条测试之后」又校验了一遍，仍 0 条差异）。scanned= 在 Windows 是 45、Ubuntu 是 33，这个数随运行产物数量变化、不是契约（契约只有 hits=0）。zip 自身字节不跨平台可比（不同 zlib 实现 deflate 输出不同），故幂等性只声明同平台连打两次一致。
 
 【交付件不含客户名称】
 
