@@ -22,9 +22,9 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(HERE, "dist")
 NAME = "s5_asst_003_tool_executor.zip"
 
-INCLUDE = ["pkg", "tests", "tools", "data", "docs",
+INCLUDE = ["pkg", "tests", "tools", "data", "docs", "migrations",
            "ACCEPTANCE.md", "DATA_PROVENANCE.md", "README.md",
-           "pytest.ini", "verify.py"]
+           "pytest.ini", "alembic.ini", "requirements.txt", "verify.py"]
 
 EXCLUDE_DIRS = {"__pycache__", ".pytest_cache", ".hypothesis", ".git",
                 "dist", ".mypy_cache", ".ruff_cache"}
@@ -66,11 +66,11 @@ def check_no_mutation_residue(root=None):
             stale.append((name, rel, "文件不存在"))
             continue
         src = open(p, encoding="utf-8").read()
-        if _block_in(src, old):
-            continue
+        # 顺序不能反：new 常常「包含」old（例如在两行之间插一行，old 仍是 new 的第一行）。
+        # 先判 old 就会把「已注入」看成「原件还好」，M21 就是这样漏报的。
         if _block_in(src, new):
             residue.append((name, rel))
-        else:
+        elif not _block_in(src, old):
             stale.append((name, rel, "old 与 new 都不在"))
     return (not residue), residue, stale
 

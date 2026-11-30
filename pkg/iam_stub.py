@@ -50,3 +50,23 @@ def check(user, required_permissions, data_scope):
     if missing:
         return False, "missing_permission:%s@%s" % (",".join(sorted(missing)), data_scope)
     return True, "ok"
+
+# ---------------------------------------------------------------- HTTP 会话解析
+# 真实系统里 token 由 IAM 签发与校验；这里给固定表，只为让「只允许会话本人确认」
+# 这条守卫在 HTTP 层可被真实验证（没这张表，接口层测试只能自己造身份，等于自证）。
+# 键是 token，值是 IAM 解析出来的会话：user_id + session_id + role。
+TOKENS = {
+    # 同一个人、两个不同会话 —— 用来验证「同一人不同会话也不能确认」
+    "tok-sales-0001": {"user_id": "U-1001", "session_id": "S-1",
+                       "role": "sales", "display_name": "业务员甲"},
+    "tok-sales-0001-other": {"user_id": "U-1001", "session_id": "S-77",
+                             "role": "sales", "display_name": "业务员甲"},
+    # 同角色、不同人
+    "tok-sales-0002": {"user_id": "U-1002", "session_id": "S-1",
+                       "role": "sales", "display_name": "业务员乙"},
+}
+
+
+def resolve_token(token):
+    """返回会话 dict 或 None。真实对接点：换成 IAM 的 /introspect 调用。"""
+    return TOKENS.get((token or "").strip())

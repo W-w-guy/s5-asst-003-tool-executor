@@ -131,3 +131,22 @@ def dec(x) -> Decimal:
 
 def quantize6(x) -> Decimal:
     return dec(x).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
+
+# ---------- asst_tool_call 状态机 ----------
+# 六个状态与四条合法流转。terminal 状态不允许再流转——重复决策因此必须报
+# ALREADY_DECIDED，而不是把 executed 又写一遍（写一遍会让审计看不出重复提交）。
+STATE_AWAITING = "awaiting_confirmation"
+STATE_EXECUTED = "executed"
+STATE_REJECTED = "rejected"
+STATE_EXPIRED = "expired"
+STATE_TIMEOUT = "timeout"
+STATE_DENIED = "denied"
+
+ALL_STATES = (STATE_AWAITING, STATE_EXECUTED, STATE_REJECTED, STATE_EXPIRED,
+              STATE_TIMEOUT, STATE_DENIED)
+TERMINAL_STATES = (STATE_EXECUTED, STATE_REJECTED, STATE_EXPIRED,
+                   STATE_TIMEOUT, STATE_DENIED)
+
+ALLOWED_TRANSITIONS = {
+    STATE_AWAITING: (STATE_EXECUTED, STATE_REJECTED, STATE_EXPIRED, STATE_TIMEOUT),
+}

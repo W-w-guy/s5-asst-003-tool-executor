@@ -26,6 +26,8 @@ PY = sys.executable
 ENGINE = "pkg/engine.py"
 EXEC = "pkg/executor.py"
 IAM = "pkg/iam_stub.py"
+STORE = "pkg/store.py"
+API = "pkg/api.py"
 
 BUSINESS_TESTS = (
     "tests/test_ac1_read_permission.py",
@@ -33,9 +35,12 @@ BUSINESS_TESTS = (
     "tests/test_ac3_call_budget.py",
     "tests/test_ac4_pii.py",
     "tests/test_contract.py",
+    "tests/test_rw1_http_confirm.py",
+    "tests/test_rw2_asst_tool_call.py",
+    "tests/test_rw3_tool_executor_class.py",
 )
-COPY_DIRS = ("pkg", "tests", "data")
-COPY_FILES = ("pytest.ini",)
+COPY_DIRS = ("pkg", "tests", "data", "migrations")
+COPY_FILES = ("pytest.ini", "alembic.ini", "requirements.txt")
 
 # (名称, 相对路径, 原文, 改成)
 # 原文必须是文件里的完整一行（或完整连续行块）——只抄半行时行块比对永远找不到，
@@ -70,8 +75,8 @@ MUTATIONS = [
      "    if conversation.tool_calls >= E.MAX_TOOL_CALLS_PER_TURN:",
      "    if False:"),
     ("M11 跳过 IAM 校验", EXEC,
-     '    ok, why = IAM.check(user, tool.get("required_permissions", ()),\n'
-     '                        tool.get("data_scope"))',
+     '        ok, why = IAM.check(user, tool.get("required_permissions", ()),\n'
+     '                            tool.get("data_scope"))',
      '    ok, why = (True, "skipped")'),
     ("M12 写操作立即执行", EXEC,
      '    if kind == "internal_write":', "    if False:"),
@@ -94,6 +99,67 @@ MUTATIONS = [
      '    if rec["state"] != "awaiting_confirmation":', "    if False:"),
     ("M20 服务账号守卫失效", IAM,
      '    if role in ("service", "svc_account", "system"):', "    if False:"),
+    # ---------- 返工补齐 1/2/3：接口层与落库层 ----------
+    ("M21 状态机放开终态", ENGINE,
+     "    STATE_AWAITING: (STATE_EXECUTED, STATE_REJECTED, STATE_EXPIRED, STATE_TIMEOUT),",
+     "    STATE_AWAITING: (STATE_EXECUTED, STATE_REJECTED, STATE_EXPIRED, STATE_TIMEOUT),\n"
+     "    STATE_EXECUTED: (STATE_REJECTED,),"),
+    # 原 M22「允许自 awaiting 复活」是无效变异：生产代码从不做 awaiting->awaiting，
+    # 改完没有任何数据能走到，测试自然全绿（MISSED 不代表断言弱，代表变异没改变行为）。
+    # 换成「确认后超时不再允许落成 timeout」——这条有真实路径（M36 的对偶）。
+    ("M22 awaiting 不允许转 timeout", ENGINE,
+     "    STATE_AWAITING: (STATE_EXECUTED, STATE_REJECTED, STATE_EXPIRED, STATE_TIMEOUT),",
+     "    STATE_AWAITING: (STATE_EXECUTED, STATE_REJECTED, STATE_EXPIRED),"),
+    ("M23 越权改判 400", API,
+     "    E.E_CONFIRM_NOT_OWNER: 403,", "    E.E_CONFIRM_NOT_OWNER: 400,"),
+    ("M24 过期改判 400", API,
+     "    E.E_CONFIRM_EXPIRED: 410,", "    E.E_CONFIRM_EXPIRED: 400,"),
+    ("M25 重复决策改判 400", API,
+     "    E.E_ALREADY_DECIDED: 409,", "    E.E_ALREADY_DECIDED: 400,"),
+    ("M26 不校验 token", API,
+     "    info = IAM.resolve_token(token) if token else None",
+     "    info = IAM.resolve_token(token) if token else IAM.TOKENS['tok-sales-0001']"),
+    ("M27 落库跳过被拒调用", EXEC,
+     '        self._persist(rec, conversation, user, E.STATE_DENIED, kind="denied",\n'
+     "                      error_code=code)",
+     "        pass"),
+    ("M28 只读成功不落库", EXEC,
+     "                      E.STATE_EXECUTED, result=out[\"result\"],\n"
+     "                      elapsed_ms=elapsed_ms)",
+     "                      E.STATE_DENIED, result=out[\"result\"],\n"
+     "                      elapsed_ms=elapsed_ms)"),
+    ("M29 确认后落成 denied", EXEC,
+     '        self._transition(tool_call_id, E.STATE_EXECUTED, result=out["result"],',
+     '        self._transition(tool_call_id, E.STATE_REJECTED, result=out["result"],'),
+    ("M30 软删除不过滤", STORE,
+     "        if row is not None and row.deleted_at is not None:\n            return None",
+     "        if False:\n            return None"),
+    ("M31 存储层不拦非法流转", STORE,
+     "            if to_state not in allowed:", "            if False:"),
+    ("M32 过期不落库", EXEC,
+     "            self._transition(tool_call_id, E.STATE_EXPIRED)",
+     "            pass"),
+    ("M33 拒绝不落库", EXEC,
+     "            self._transition(tool_call_id, E.STATE_REJECTED)",
+     "            pass"),
+    ("M34 判定读镜像不读库", EXEC,
+     "        row = self.store.get(tool_call_id)\n"
+     "        if row is None:\n            return None",
+     "        row = self.store.get(tool_call_id)\n"
+     "        if PENDING.get(tool_call_id) is not None:\n"
+     "            return dict(PENDING[tool_call_id])\n"
+     "        if row is None:\n            return None"),
+    ("M35 公共列缺 created_by", EXEC,
+     '            "created_by": user.user_id,', '            "created_by": "",'),
+    ("M36 写操作不套超时", EXEC,
+     "            raw = fut.result(timeout=timeout_ms / 1000.0)\n"
+     "        except FutureTimeout:\n"
+     "            fut.cancel()\n"
+     "            rec[\"state\"] = E.STATE_TIMEOUT",
+     "            raw = fut.result()\n"
+     "        except FutureTimeout:\n"
+     "            fut.cancel()\n"
+     "            rec[\"state\"] = E.STATE_TIMEOUT"),
 ]
 
 
