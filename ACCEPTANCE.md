@@ -83,10 +83,33 @@ E2 原文（质量要求：规则被改坏时测试必须变红，且不许把�
 [PASS] DB3 迁移往返（downgrade base -> upgrade head）  downgrade 后表=None / upgrade 后 version_num=0001
 [PASS] DB4 两个确认接口已在 FastAPI 路由表  ["/api/assistant/tool-calls/{call_id}/confirm", "/api/assistant/tool-calls/{call_id}/reject"]
 [PASS] 变异自测  CAUGHT 36 / MISSED 0 / INVALID 0
-[PASS] 包内无真实个人信息/客户名称  scanned=45 hits=0
+[PASS] 包内无真实个人信息/客户名称  scanned=41 hits=0
 [PASS] 打包闸门与扫描器自测  GATE SELFTEST PASS（0 项失败）
 [PASS] 打包幂等（同平台连打两次同 sha256）  两次一致
 SUMMARY 18/18 PASS | SKIP 0（未真跑，不计入通过）
+
+实际输出原文（Ubuntu 22.04 / Python 3.12.3 + PostgreSQL 16.2，从 zip 解压到全新目录后运行，同 docs/verify_ubuntu.log）：
+[PASS] AC1 无权限调只读工具：报错且下游 0 次  7 passed
+[PASS] AC2 internal_write 确认前后行为与复核入队  8 passed
+[PASS] AC3 第 6 次工具调用被拒 + 参数纠正/超时  8 passed
+[PASS] AC4 回传模型的内容只有占位符  9 passed
+[PASS] 契约/边界/错误码  8 passed
+[PASS] 返工① 两个 HTTP 确认接口（含越权/过期/重复/404/401）  11 passed
+[PASS] 返工② 所有调用写入 asst_tool_call（六态与公共列）  10 passed
+[PASS] 返工③ ToolExecutor.execute 类入口  5 passed
+[PASS] 全量测试  66 passed
+[PASS] 分项之和 == 全量  7 + 8 + 8 + 9 + 8 + 11 + 10 + 5 = 66 / 全量 66
+[PASS] DB1 PostgreSQL 16  SHOW server_version = 16.2
+[PASS] DB2 asst_tool_call 列齐（公共列 + 业务列）  共 20 列，缺 无
+[PASS] DB3 迁移往返（downgrade base -> upgrade head）  downgrade 后表=None / upgrade 后 version_num=0001
+[PASS] DB4 两个确认接口已在 FastAPI 路由表  ["/api/assistant/tool-calls/{call_id}/confirm", "/api/assistant/tool-calls/{call_id}/reject"]
+[PASS] 变异自测  CAUGHT 36 / MISSED 0 / INVALID 0
+[PASS] 包内无真实个人信息/客户名称  scanned=32 hits=0
+[PASS] 打包闸门与扫描器自测  GATE SELFTEST PASS（0 项失败）
+[PASS] 打包幂等（同平台连打两次同 sha256）  两次一致
+SUMMARY 18/18 PASS | SKIP 0（未真跑，不计入通过）
+
+跨平台一致性说明：两侧 18 项结论、66 条测试、36 处变异逐条一致；SHA256SUMS 内 36 个文件在两侧 `sha256sum -c` 均 0 条 FAILED（Ubuntu 侧在「解压到全新目录并跑完 66 条测试之后」又校验了一遍，仍 0 条差异）。scanned= 在 Windows 是 41、Ubuntu 是 32，这个数随运行产物数量变化、不是契约（契约只有 hits=0）。zip 自身字节不跨平台可比（不同 zlib 实现 deflate 输出不同），故幂等性只声明同平台连打两次一致。
 
 【交付件不含客户名称】
 
