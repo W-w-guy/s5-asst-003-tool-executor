@@ -90,3 +90,67 @@ def test_identity_never_falls_back_to_service_account(sales, conv):
     assert r["ok"] is True
     assert DS.CALLS[-1]["identity"] == "user:"
     assert "svc" not in DS.CALLS[-1]["identity"]
+
+def test_every_tool_declares_side_effect_flag():
+    """每个工具都必须显式声明 writes_business_data，且与 kind 自洽。
+
+    这条是「只读不写」的结构性保证：只写 kind="read_only" 是名义标注，
+    工具完全可能被误标成只读从而绕开确认流程。声明两处再互相校验才拦得住。
+    """
+    import engine as E
+    import registry as REG
+
+    assert REG.REGISTRY, "注册表为空"
+    for name, tool in REG.REGISTRY.items():
+        assert "writes_business_data" in tool, name
+        assert E.kind_conflict(tool) is None, (name, E.kind_conflict(tool))
+    # 至少各有一个，否则这两条分支都没数据能走到
+    kinds = {t["kind"] for t in REG.REGISTRY.values()}
+    assert kinds == {"read_only", "internal_write"}
+
+
+def test_mislabelled_read_only_tool_is_refused_and_downstream_untouched(sales, conv):
+    """把写入工具误标成 read_only：必须被拒，且下游一次都不被调用。
+
+    这条是上面那条自洽断言的运行期反证——证明「声明校验」真的接在执行链上，
+    而不是只在测试里读了一下字段。
+    """
+    import engine as E
+    import registry as REG
+    import downstream_stub as DS
+
+    tool = REG.REGISTRY["lead_followup_create"]
+    old_kind = tool["kind"]
+    tool["kind"] = "read_only"                 # 误标：会写，却声称只读
+    try:
+        r = EX.execute("lead_followup_create",
+                       {"member_id": "M-0001", "summary": "测试"}, sales, conv)
+        assert r["error"] == E.E_KIND_CONFLICT, r
+        assert DS.call_count() == 0
+        assert EX.PENDING == {}
+    finally:
+        tool["kind"] = old_kind
+
+    # 反证：还原后同一次调用立刻恢复正常（挂起等确认）
+    r2 = EX.execute("lead_followup_create",
+                    {"member_id": "M-0001", "summary": "测试"}, sales, conv)
+    assert r2["state"] == "awaiting_confirmation"
+    assert DS.call_count() == 0                # 仍未执行，符合 internal_write 语义
+
+
+def test_read_only_tool_declaring_writes_is_also_refused(sales, conv):
+    """反向误标：声明会写业务的工具被标成 internal_write 但不写，同样拒。
+
+    否则用户会为一个根本不会写数据的调用白点一次确认。
+    """
+    import engine as E
+    import registry as REG
+
+    tool = REG.REGISTRY["member_profile_get"]
+    old = tool["writes_business_data"]
+    tool["writes_business_data"] = True        # 误标：只读工具声称会写
+    try:
+        r = EX.execute("member_profile_get", {"member_id": "M-0001"}, sales, conv)
+        assert r["error"] == E.E_KIND_CONFLICT, r
+    finally:
+        tool["writes_business_data"] = old

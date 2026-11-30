@@ -285,6 +285,14 @@ class ToolExecutor:
         if tool.get("killed"):
             return self._deny(conversation, tool_name, args, user,
                               E.E_TOOL_UNAVAILABLE, "工具已关停：%s" % tool_name)
+        # ②' 副作用声明一致性：read_only 与「会写业务数据」不能同时成立。
+        # 这道守卫拦的是「工具被误标成只读、从而绕开确认流程」——只靠 kind 一个
+        # 名义字段是拦不住误标写的，所以要求声明两处并在此互相校验，冲突即拒（fail closed）。
+        conflict = E.kind_conflict(tool)
+        if conflict:
+            return self._deny(conversation, tool_name, args, user,
+                              E.E_KIND_CONFLICT,
+                              "工具声明不一致，拒绝执行 %s：%s" % (tool_name, conflict))
         if user.role not in tool.get("visible_roles", ()):
             return self._deny(conversation, tool_name, args, user,
                               E.E_TOOL_UNAVAILABLE,

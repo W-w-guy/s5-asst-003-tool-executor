@@ -23,7 +23,7 @@ export ASST_DATABASE_URL='postgresql+psycopg2://postgres:postgres@127.0.0.1:5432
 python -m alembic upgrade head
 
 # 2) 测试
-python -m pytest -v            # 全部测试（68 条，含接口层与落库层）
+python -m pytest -v            # 全部测试（71 条，含接口层与落库层）
 python verify.py --strict      # 一键复跑（含变异、PII、打包闸门、幂等）
 python tools/mutate.py         # 变异测试（每处改坏必须被抓到）
 python tools/pii_scan.py       # 包内 PII 与客户名称扫描
@@ -84,6 +84,7 @@ executed / timeout / denied    <- 入口即终态（只读成功 / 只读超时 
 |---|---|---|
 | 0 | 每轮对话最多 5 次工具调用；第 6 次直接拒绝（被拒的尝试也占一次，见下） | 【本单范围】⑥ |
 | 1 | 查注册表：不存在 / 未启用 / 被关停 / 角色不在可见角色里 → `TOOL_UNAVAILABLE`，不执行 | ① |
+| 1b | 副作用声明一致性：`kind` 与 `writes_business_data` 冲突（如标成 `read_only` 却会写业务数据）→ `TOOL_KIND_CONFLICT`，不执行 | ① |
 | 2 | IAM 校验 `required_permissions` + `data_scope`；失败 → `PERMISSION_DENIED`，**下游一次都不调用** | ② |
 | 3 | `params_schema` 校验；失败 → `INVALID_ARGS` 并把错误清单回给模型，最多纠正 1 次 | ③ |
 | 4 | `read_only`：带超时执行，超时即放弃等待并记 `timeout`（结果丢弃） | ④ |
@@ -101,6 +102,7 @@ executed / timeout / denied    <- 入口即终态（只读成功 / 只读超时 
 | `MAX_RESULT_CHARS` | 2000 | 按「序列化后文本长度」截断，附 `truncated: true` 与 `…[truncated]` |
 | `MASK_PII` | True | 手机号→`[PHONE]`（含 `138-0013-9000`／`138 0013 9000` 这类带分隔写法）、邮箱→`[EMAIL]`、身份证→`[IDCARD]`、`x-pii` 字段→`[REDACTED]` |
 | `ALLOW_SERVICE_ACCOUNT_FALLBACK` | False | 身份不得回落到服务账号；`user_id` 为空也下传 `user:` |
+| `writes_business_data` | 每工具显式声明 | 与 `kind` 互相校验：`read_only` 却声明会写 → 拒执行。只写 `kind` 是名义标注，误标就能绕开确认流程 |
 
 ## 目录
 
@@ -116,7 +118,7 @@ pkg/iam_stub.py       S2-IAM 接口桩（权限判定 + token 解析，记录调
 pkg/gateway_stub.py   S5-GW 接口桩（AI 复核队列，记录入队次数）
 pkg/downstream_stub.py 工具内部要访问的业务接口桩（会员档案/知识库/线索库）
 migrations/           Alembic 环境与 0001 迁移（asst_tool_call）
-tests/                按 AC 分项的测试 + 三项返工补齐用例，共 68 条
+tests/                按 AC 分项的测试 + 三项返工补齐用例，共 71 条
 tools/                变异、PII 扫描、打包闸门、闸门自测、打包、本地起库（pg_local.py）
 ```
 

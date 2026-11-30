@@ -2,18 +2,18 @@
 [PASS] AC2 internal_write 确认前后行为与复核入队  8 passed
 [PASS] AC3 第 6 次工具调用被拒 + 参数纠正/超时  8 passed
 [PASS] AC4 回传模型的内容只有占位符  10 passed
-[PASS] 契约/边界/错误码  8 passed
+[PASS] 契约/边界/错误码  11 passed
 [PASS] 返工① 两个 HTTP 确认接口（含越权/过期/重复/404/401）  11 passed
 [PASS] 返工② 所有调用写入 asst_tool_call（六态与公共列）  10 passed
 [PASS] 返工③ ToolExecutor.execute 类入口  5 passed
-[PASS] 全量测试  68 passed
-[PASS] 分项之和 == 全量  8 + 8 + 8 + 10 + 8 + 11 + 10 + 5 = 68 / 全量 68
+[PASS] 全量测试  71 passed
+[PASS] 分项之和 == 全量  8 + 8 + 8 + 10 + 11 + 11 + 10 + 5 = 71 / 全量 71
 [PASS] DB1 PostgreSQL 16  SHOW server_version = 16.2
 [PASS] DB2 asst_tool_call 列齐（公共列 + 业务列）  共 20 列，缺 无
 [PASS] DB3 迁移往返（downgrade base -> upgrade head）  downgrade 后表=None / upgrade 后 version_num=0001
 [PASS] DB4 两个确认接口已在 FastAPI 路由表  ["/api/assistant/tool-calls/{call_id}/confirm", "/api/assistant/tool-calls/{call_id}/reject"]
-[PASS] 变异自测  CAUGHT 37 / MISSED 0 / INVALID 0
-[PASS] 包内无真实个人信息/客户名称  scanned=45 hits=0
+[PASS] 变异自测  CAUGHT 38 / MISSED 0 / INVALID 0
+[PASS] 包内无真实个人信息/客户名称  scanned=46 hits=0
 [PASS] 打包闸门与扫描器自测  GATE SELFTEST PASS（0 项失败）
 [PASS] 打包幂等（同平台连打两次同 sha256）  两次一致
 SUMMARY 18/18 PASS | SKIP 0（未真跑，不计入通过）

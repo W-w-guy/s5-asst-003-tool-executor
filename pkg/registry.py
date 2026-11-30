@@ -16,7 +16,7 @@ REGISTRY: dict[str, dict] = {
     "member_profile_get": {
         "name": "member_profile_get",
         "title": "读取会员档案",
-        "kind": "read_only",
+        "kind": "read_only", "writes_business_data": False,
         "enabled": True,
         "killed": False,
         # service 也放进可见角色：它在注册表层面「看得到」，但 IAM 禁止服务账号
@@ -47,7 +47,7 @@ REGISTRY: dict[str, dict] = {
     "knowledge_search": {
         "name": "knowledge_search",
         "title": "知识库检索",
-        "kind": "read_only",
+        "kind": "read_only", "writes_business_data": False,
         "enabled": True,
         "killed": False,
         "visible_roles": ("sales", "sales_lead", "admin", "kb_editor"),
@@ -67,7 +67,7 @@ REGISTRY: dict[str, dict] = {
     "lead_followup_create": {
         "name": "lead_followup_create",
         "title": "新建招商线索跟进",
-        "kind": "internal_write",
+        "kind": "internal_write", "writes_business_data": True,
         "enabled": True,
         "killed": False,
         "visible_roles": ("sales", "sales_lead"),
@@ -88,7 +88,7 @@ REGISTRY: dict[str, dict] = {
     },
     # 关停 / 未启用 各一个，用来证明 TOOL_UNAVAILABLE 的两条分支
     "legacy_export": {
-        "name": "legacy_export", "title": "旧版导出", "kind": "read_only",
+        "name": "legacy_export", "title": "旧版导出", "kind": "read_only", "writes_business_data": False, "writes_business_data": False,
         "enabled": True, "killed": True,
         "visible_roles": ("admin",), "required_permissions": ("export:read",),
         "data_scope": "org", "timeout_ms": 3000,
@@ -96,7 +96,7 @@ REGISTRY: dict[str, dict] = {
         "result_schema": {},
     },
     "beta_insight": {
-        "name": "beta_insight", "title": "内测洞察", "kind": "read_only",
+        "name": "beta_insight", "title": "内测洞察", "kind": "read_only", "writes_business_data": False,
         "enabled": False, "killed": False,
         "visible_roles": ("admin",), "required_permissions": ("insight:read",),
         "data_scope": "org", "timeout_ms": 3000,

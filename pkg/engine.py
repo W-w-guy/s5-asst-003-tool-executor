@@ -155,3 +155,26 @@ TERMINAL_STATES = (STATE_EXECUTED, STATE_REJECTED, STATE_EXPIRED,
 ALLOWED_TRANSITIONS = {
     STATE_AWAITING: (STATE_EXECUTED, STATE_REJECTED, STATE_EXPIRED, STATE_TIMEOUT),
 }
+
+# ---------- 工具副作用声明 ----------
+# kind 是「怎么执行」（直接跑 / 先挂起等确认），writes_business_data 是「会不会写」。
+# 两件事必须分开声明、并且互相校验：只写 kind="read_only" 是名义标注，工具完全可能
+# 被误标成只读而绕开确认流程。所以执行前做一次一致性检查，冲突即拒（fail closed）。
+E_KIND_CONFLICT = "TOOL_KIND_CONFLICT"
+
+
+def kind_conflict(tool: dict):
+    """返回冲突说明，无冲突返回 None。
+
+    判据：声明为 read_only 却声明会写业务数据 -> 冲突；声明为 internal_write
+    却声称不写 -> 也是冲突（那它不该走确认流程，等于白让用户点一次）。
+    """
+    kind = tool.get("kind")
+    writes = tool.get("writes_business_data")
+    if writes is None:
+        return "工具未声明 writes_business_data"
+    if kind == "read_only" and writes:
+        return "声明 read_only 但会写业务数据"
+    if kind == "internal_write" and not writes:
+        return "声明 internal_write 但不写业务数据"
+    return None

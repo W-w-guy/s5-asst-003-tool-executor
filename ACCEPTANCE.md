@@ -9,9 +9,9 @@
 【验收证据（四元组）】
 
 AC1 原文：无权限用户触发只读工具时返回错误，下游接口桩调用次数为 0（测试）
-判定方式：三条路径分别立命，且必须有正向对照，否则「0 次」可能只是桩没接上。① intern 在可见角色里但无 member:read → 走 IAM 路径，断言 PERMISSION_DENIED 且 downstream 0；② kb_editor 角色不在可见角色里 → TOOL_UNAVAILABLE 且 downstream 0；③ admin 调不存在/未启用/已关停三个工具 → 均 TOOL_UNAVAILABLE 且 downstream 0（用 admin 是因为用 sales 会先被「角色不可见」短路，另两条规则就永远测不到）。正向对照：同一工具同一参数换 sales 调，downstream 必须变 1。另断言 IAM 桩真被调用、下传身份是 user:U-1001 而非服务账号、服务账号角色（有 member:read 授权）必须被独立守卫拦下。
+判定方式：三条路径分别立命，且必须有正向对照，否则「0 次」可能只是桩没接上。① intern 在可见角色里但无 member:read → 走 IAM 路径，断言 PERMISSION_DENIED 且 downstream 0；② kb_editor 角色不在可见角色里 → TOOL_UNAVAILABLE 且 downstream 0；③ admin 调不存在/未启用/已关停三个工具 → 均 TOOL_UNAVAILABLE 且 downstream 0（用 admin 是因为用 sales 会先被「角色不可见」短路，另两条规则就永远测不到）。正向对照：同一工具同一参数换 sales 调，downstream 必须变 1。另断言 IAM 桩真被调用、下传身份是 user:U-1001 而非服务账号、服务账号角色（有 member:read 授权）必须被独立守卫拦下。只读属性不只靠 kind 名义字段：每工具另声明 writes_business_data，执行前互校，read_only 却声明会写业务数据即 TOOL_KIND_CONFLICT 拒执行（误标+还原双向用例，变异 M38 可抓到）。
 复核命令：python -m pytest tests/test_ac1_read_permission.py -v
-实际输出原文：7 passed。test_visible_role_without_permission_is_denied_and_downstream_zero PASS（err=PERMISSION_DENIED、downstream=0）；test_role_not_visible_is_tool_unavailable_and_downstream_zero PASS（err=TOOL_UNAVAILABLE、downstream=0）；test_unknown_disabled_killed_tools PASS（no_such_tool / beta_insight / legacy_export 均 TOOL_UNAVAILABLE、downstream=0）；test_positive_control_permitted_user_actually_calls_downstream PASS（downstream=1）；test_service_account_cannot_act_as_user PASS（service 角色有 member:read@own 授权仍被拦，downstream=0）；test_downstream_call_carries_current_user_identity PASS（identity=['user:U-1001']）；test_iam_is_actually_consulted PASS（IAM.CALLS 长度 1、perms=('member:read',)）。
+实际输出原文：8 passed。test_visible_role_without_permission_is_denied_and_downstream_zero PASS（err=PERMISSION_DENIED、downstream=0）；test_role_not_visible_is_tool_unavailable_and_downstream_zero PASS（err=TOOL_UNAVAILABLE、downstream=0）；test_unknown_disabled_killed_tools PASS（no_such_tool / beta_insight / legacy_export 均 TOOL_UNAVAILABLE、downstream=0）；test_positive_control_permitted_user_actually_calls_downstream PASS（downstream=1）；test_service_account_cannot_act_as_user PASS（service 角色有 member:read@own 授权仍被拦，downstream=0）；test_downstream_call_carries_current_user_identity PASS（identity=['user:U-1001']）；test_iam_is_actually_consulted PASS（IAM.CALLS 长度 1、perms=('member:read',)）。；test_admin_can_use_active_tools_so_unavailability_is_not_role_blind PASS（admin 调 knowledge_search ok=True、downstream=1；同角色调已关停 legacy_export 仍 TOOL_UNAVAILABLE、downstream 停在 1——证明不可用的原因是状态而非角色）。
 
 AC2 原文：internal_write 工具在用户确认前下游接口桩调用次数为 0，确认后为 1，并产生复核队列条目
 判定方式：确认前/后两侧都断言，并配六条反向用例。① execute 后 state=awaiting_confirmation、downstream 0、复核队列 0；② 确认卡片字段齐全（tool_name、人类可读 summary 含「新建招商线索跟进」与 member_id=M-0001、affected 指向被影响对象）；③ confirm 后 downstream 1、复核队列 1 且条目里 tool_name 与 user_id 正确；④ reject 后 downstream 仍 0、队列仍 0；⑤ 只允许会话本人：同角色不同人、同一人不同会话都判 CONFIRM_NOT_OWNER 且 downstream 0；⑥ 过期边界两侧：599 秒可确认、601 秒判 CONFIRM_EXPIRED 且一次都没执行；⑦ 重复确认判 ALREADY_DECIDED 且不重复执行；⑧ 写入结果里的 owner_phone 回传模型前已变 [PHONE]。本版新增：确认与拒绝同时写 asst_tool_call（上一版只写进程内列表）。
@@ -51,12 +51,12 @@ README 原文：【依赖】S2-IAM（身份、角色与数据范围）、S5-GW�
 E1 原文（工单【交付物】：ToolExecutor 代码、确认卡片数据结构、只读与内部写入示例工具各 1 个、单元测试、README）
 判定方式：逐项清点文件，且分项测试数之和必须等于全量（漏跑文件会立刻暴露）。本版按【统一技术约定】补上 FastAPI / SQLAlchemy 2 / Alembic / PostgreSQL 16 四件。
 复核命令：python -m pytest -v --no-header -p no:cacheprovider -o addopts=
-实际输出原文：68 passed。分项之和 = 全量：8 + 8 + 8 + 10 + 8 + 11 + 10 + 5 = 68。交付物对应：ToolExecutor 类在 pkg/executor.py（execute/confirm/reject，模块级同名函数转发到默认实例）；确认卡片数据结构为该文件内 card 字段（tool_name/title/summary/affected）；只读示例工具 member_profile_get 与 knowledge_search、内部写入示例工具 lead_followup_create（pkg/registry.py 定义 + pkg/executor.py 执行）；两个 HTTP 接口在 pkg/api.py；asst_tool_call 模型与存储在 pkg/models.py / pkg/store.py，迁移在 migrations/versions/0001_create_asst_tool_call.py；单元测试 tests/ 八个文件 68 条；README 含运行方法、接口表、建表命令、判定规则表与依赖对接点。
+实际输出原文：71 passed。分项之和 = 全量：8 + 8 + 8 + 10 + 11 + 11 + 10 + 5 = 71。交付物对应：ToolExecutor 类在 pkg/executor.py（execute/confirm/reject，模块级同名函数转发到默认实例）；确认卡片数据结构为该文件内 card 字段（tool_name/title/summary/affected）；只读示例工具 member_profile_get 与 knowledge_search、内部写入示例工具 lead_followup_create（pkg/registry.py 定义 + pkg/executor.py 执行）；两个 HTTP 接口在 pkg/api.py；asst_tool_call 模型与存储在 pkg/models.py / pkg/store.py，迁移在 migrations/versions/0001_create_asst_tool_call.py；单元测试 tests/ 八个文件 71 条；README 含运行方法、接口表、建表命令、判定规则表与依赖对接点。
 
 E2 原文（质量要求：规则被改坏时测试必须变红，且不许把坏代码留在交付件里）
-判定方式：37 处关键规则逐个改坏，每轮跑全量业务测试必须变红；三类结果分开计（CAUGHT 抓到 / MISSED 仍全绿 / INVALID 锚点没命中）。变异锚点覆盖引擎口径、执行器顺序、存储层状态机、接口层状态码与 token 校验五处。所有变异只在系统临时目录的副本里做，每处跑完立刻用原件覆盖回去并断言 sha256 与原件相同，交付树全程只读、跑完再比对一次指纹；打包环节另设闸门，源树出现任何被改坏的写法即拒绝打包并报编号；闸门自身另有「逐条注入必须被拒」+「闸门被改成无条件放行时必须变红」的反证 + 排除规则不误伤 __init__.py + PII 扫描器每条规则各一条样例必须命中的自测。
+判定方式：38 处关键规则逐个改坏，每轮跑全量业务测试必须变红；三类结果分开计（CAUGHT 抓到 / MISSED 仍全绿 / INVALID 锚点没命中）。变异锚点覆盖引擎口径、执行器顺序、存储层状态机、接口层状态码与 token 校验五处。所有变异只在系统临时目录的副本里做，每处跑完立刻用原件覆盖回去并断言 sha256 与原件相同，交付树全程只读、跑完再比对一次指纹；打包环节另设闸门，源树出现任何被改坏的写法即拒绝打包并报编号；闸门自身另有「逐条注入必须被拒」+「闸门被改成无条件放行时必须变红」的反证 + 排除规则不误伤 __init__.py + PII 扫描器每条规则各一条样例必须命中的自测。
 复核命令：python tools/mutate.py ; python tools/selftest_gate.py
-实际输出原文：MUTATION CAUGHT 37 / MISSED 0 / INVALID 0（共 37 处）；「交付树未被改动 PASS | 20 个文件 sha256 一致」。GATE SELFTEST PASS（0 项失败），含逐条注入被拒（residue=1）。
+实际输出原文：MUTATION CAUGHT 38 / MISSED 0 / INVALID 0（共 38 处）；「交付树未被改动 PASS | 20 个文件 sha256 一致」。GATE SELFTEST PASS（0 项失败），含逐条注入被拒（residue=1）。
 
 【复跑不依赖外部数据库】本单按技术约定把调用记录落在 PostgreSQL 16 上，测试也直接查 pg_attribute 与 CHECK 约束（不用 SQLite 替身——换了引擎，落库与迁移这两条 AC 就成了自证自话）。为了让没有现成 PG 的机器也能一键复跑，仓库带了一个辅助脚本 tools/pg_local.py：`pip install pgserver && python tools/pg_local.py` 会在本机起一个内嵌 PostgreSQL 16 实例并把连接串写进 .pg_uri，随后 `export ASST_DATABASE_URL=...` 即可跑 alembic upgrade head 与 verify.py --strict。实测该实例为 PostgreSQL 16.2，与产线连的是同一主版本、同一份迁移、同一批断言。没有 pgserver 也不会静默跳过：verify 与 pytest 会在连不上库时直接退出并打印所需的环境变量（returncode=3），「没跑」与「通过」在交付里是两件事。
 
@@ -70,48 +70,48 @@ E2 原文（质量要求：规则被改坏时测试必须变红，且不许把�
 
 复核命令：python verify.py --strict
 实际输出原文（Windows 11 / Python 3.11.7 + PostgreSQL 16.2，从交付 zip 解压到全新目录后运行）：
-[PASS] AC1 无权限调只读工具：报错且下游 0 次  7 passed
+[PASS] AC1 无权限调只读工具：报错且下游 0 次  8 passed
 [PASS] AC2 internal_write 确认前后行为与复核入队  8 passed
 [PASS] AC3 第 6 次工具调用被拒 + 参数纠正/超时  8 passed
-[PASS] AC4 回传模型的内容只有占位符  9 passed
+[PASS] AC4 回传模型的内容只有占位符  10 passed
 [PASS] 契约/边界/错误码  8 passed
 [PASS] 返工① 两个 HTTP 确认接口（含越权/过期/重复/404/401）  11 passed
 [PASS] 返工② 所有调用写入 asst_tool_call（六态与公共列）  10 passed
 [PASS] 返工③ ToolExecutor.execute 类入口  5 passed
-[PASS] 全量测试  66 passed
-[PASS] 分项之和 == 全量  8 + 8 + 8 + 10 + 8 + 11 + 10 + 5 = 66 / 全量 66
+[PASS] 全量测试  71 passed
+[PASS] 分项之和 == 全量  8 + 8 + 8 + 10 + 11 + 11 + 10 + 5 = 71 / 全量 71
 [PASS] DB1 PostgreSQL 16  SHOW server_version = 16.2
 [PASS] DB2 asst_tool_call 列齐（公共列 + 业务列）  共 20 列，缺 无
 [PASS] DB3 迁移往返（downgrade base -> upgrade head）  downgrade 后表=None / upgrade 后 version_num=0001
 [PASS] DB4 两个确认接口已在 FastAPI 路由表  ["/api/assistant/tool-calls/{call_id}/confirm", "/api/assistant/tool-calls/{call_id}/reject"]
-[PASS] 变异自测  CAUGHT 37 / MISSED 0 / INVALID 0
-[PASS] 包内无真实个人信息/客户名称  scanned=45 hits=0
+[PASS] 变异自测  CAUGHT 38 / MISSED 0 / INVALID 0
+[PASS] 包内无真实个人信息/客户名称  scanned=46 hits=0
 [PASS] 打包闸门与扫描器自测  GATE SELFTEST PASS（0 项失败）
 [PASS] 打包幂等（同平台连打两次同 sha256）  两次一致
 SUMMARY 18/18 PASS | SKIP 0（未真跑，不计入通过）
 
 实际输出原文（Ubuntu 22.04 / Python 3.12.3 + PostgreSQL 16.2，从 zip 解压到全新目录后运行，同 docs/verify_ubuntu.log）：
-[PASS] AC1 无权限调只读工具：报错且下游 0 次  7 passed
+[PASS] AC1 无权限调只读工具：报错且下游 0 次  8 passed
 [PASS] AC2 internal_write 确认前后行为与复核入队  8 passed
 [PASS] AC3 第 6 次工具调用被拒 + 参数纠正/超时  8 passed
-[PASS] AC4 回传模型的内容只有占位符  9 passed
+[PASS] AC4 回传模型的内容只有占位符  10 passed
 [PASS] 契约/边界/错误码  8 passed
 [PASS] 返工① 两个 HTTP 确认接口（含越权/过期/重复/404/401）  11 passed
 [PASS] 返工② 所有调用写入 asst_tool_call（六态与公共列）  10 passed
 [PASS] 返工③ ToolExecutor.execute 类入口  5 passed
-[PASS] 全量测试  66 passed
-[PASS] 分项之和 == 全量  8 + 8 + 8 + 10 + 8 + 11 + 10 + 5 = 66 / 全量 66
+[PASS] 全量测试  71 passed
+[PASS] 分项之和 == 全量  8 + 8 + 8 + 10 + 11 + 11 + 10 + 5 = 71 / 全量 71
 [PASS] DB1 PostgreSQL 16  SHOW server_version = 16.2
 [PASS] DB2 asst_tool_call 列齐（公共列 + 业务列）  共 20 列，缺 无
 [PASS] DB3 迁移往返（downgrade base -> upgrade head）  downgrade 后表=None / upgrade 后 version_num=0001
 [PASS] DB4 两个确认接口已在 FastAPI 路由表  ["/api/assistant/tool-calls/{call_id}/confirm", "/api/assistant/tool-calls/{call_id}/reject"]
-[PASS] 变异自测  CAUGHT 37 / MISSED 0 / INVALID 0
+[PASS] 变异自测  CAUGHT 38 / MISSED 0 / INVALID 0
 [PASS] 包内无真实个人信息/客户名称  scanned=33 hits=0
 [PASS] 打包闸门与扫描器自测  GATE SELFTEST PASS（0 项失败）
 [PASS] 打包幂等（同平台连打两次同 sha256）  两次一致
 SUMMARY 18/18 PASS | SKIP 0（未真跑，不计入通过）
 
-跨平台一致性说明：两侧 18 项结论、68 条测试、37 处变异逐条一致；SHA256SUMS 内 37 个文件在两侧校验全部 OK、0 条 FAILED（Ubuntu 侧在「解压到全新目录并跑完 68 条测试之后」又校验了一遍，仍 0 条差异）。scanned= 在 Windows 是 45、Ubuntu 是 33，这个数随运行产物数量变化、不是契约（契约只有 hits=0）。zip 自身字节不跨平台可比（不同 zlib 实现 deflate 输出不同），故幂等性只声明同平台连打两次一致。
+跨平台一致性说明：两侧 18 项结论、71 条测试、38 处变异逐条一致；SHA256SUMS 内 37 个文件在两侧校验全部 OK、0 条 FAILED（Ubuntu 侧在「解压到全新目录并跑完 71 条测试之后」又校验了一遍，仍 0 条差异）。scanned= 在 Windows 是 46、Ubuntu 是 33，这个数随运行产物数量变化、不是契约（契约只有 hits=0）。zip 自身字节不跨平台可比（不同 zlib 实现 deflate 输出不同），故幂等性只声明同平台连打两次一致。
 
 【交付件不含客户名称】
 

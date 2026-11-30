@@ -163,6 +163,9 @@ MUTATIONS = [
     ("M37 带分隔符号码不脱敏", ENGINE,
      "_PHONE_SEP = re.compile(r\"(?<!\\d)1[3-9]\\d(?:[-\\s]?\\d{4}){2}(?!\\d)\")",
      "_PHONE_SEP = re.compile(r\"(?<!\\d)1[3-9]\\d{9}(?!\\d)\")"),
+    ("M38 关掉副作用声明校验", EXEC,
+     "        conflict = E.kind_conflict(tool)",
+     "        conflict = None"),
 ]
 
 
